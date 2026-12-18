@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>看家大肥鱼</title>
+<style>
+  :root{--bg:#07131f;--card:#102338;--line:#1f3b57;--text:#e8f3ff;--muted:#8aa9c4;--accent:#40d3ff;--good:#2fd18b;--warn:#ffb020;--bad:#ff5b6e}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:radial-gradient(1200px 600px at 20% -10%,#123a55 0,transparent 60%),var(--bg);color:var(--text);min-height:100vh}
+  header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px 10px;max-width:1100px;margin:0 auto}
+  h1{font-size:22px;margin:0;letter-spacing:1px}
+  .chip{font-size:12px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+  .chip.on{color:#062a18;background:var(--good);border-color:var(--good)}
+  .chip.err{color:#300;background:var(--bad);border-color:var(--bad)}
+  main{max-width:1100px;margin:0 auto;padding:0 16px 40px}
+  .card{background:rgba(16,35,56,.86);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+  #loginCard{max-width:520px;margin:30px auto}
+  #loginCard h2{margin:0 0 6px;font-size:18px}
+  .sub{color:var(--muted);font-size:13px;line-height:1.6;margin:0 0 16px}
+  label{display:block;font-size:13px;color:var(--muted);margin:12px 0 5px}
+  input[type=text],input[type=password]{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#081826;color:var(--text);font-size:15px;outline:none}
+  input:focus{border-color:var(--accent)}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button{padding:11px 18px;border-radius:10px;border:0;background:var(--accent);color:#03202e;font-weight:700;font-size:15px;cursor:pointer}
+  button.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .hint{font-size:12px;color:var(--muted);line-height:1.6;margin-top:12px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .tile{background:rgba(16,35,56,.86);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .tile .k{font-size:12px;color:var(--muted)}
+  .tile .v{font-size:24px;font-weight:700;margin-top:6px}
+  .tile .v.small{font-size:17px}
+  .ok{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+  .two{display:grid;grid-template-columns:1.25fr .75fr;gap:16px}
+  @media(max-width:800px){.two{grid-template-columns:1fr}}
+  .panel{background:rgba(16,35,56,.86);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
+  .panel h2{margin:0 0 10px;font-size:16px}
+  #snap{width:100%;border-radius:12px;display:block;background:#081826;min-height:160px;object-fit:contain}
+  #snap.hidden{display:none}
+  .empty{color:var(--muted);font-size:13px;padding:30px 10px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+  #events{list-style:none;margin:0;padding:0;max-height:360px;overflow:auto}
+  #events li{padding:10px 0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.5}
+  #events li:last-child{border-bottom:0}
+  #events .t{color:var(--muted);font-size:12px;margin-right:6px}
+  .privacy{background:rgba(255,176,32,.12);border:1px solid rgba(255,176,32,.4);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:14px;display:none}
+  .bar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .meta{font-size:12px;color:var(--muted)}
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:22px;line-height:1.7}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐟 看家大肥鱼</h1>
+  <span id="conn" class="chip">未连接</span>
+</header>
+<main>
+  <section id="loginCard" class="card">
+    <h2>连接家里的大肥鱼</h2>
+    <p class="sub">输入 EMQX MQTT 账号后即可查看实时状态、最新照片和入侵事件。账号只保存在当前浏览器里。</p>
+    <label for="broker">MQTT WebSocket 地址</label>
+    <input id="broker" type="text" value="wss://n05abbf9.ala.cn-shenzhen.emqxsl.cn:8084/mqtt" autocomplete="off">
+    <label for="user">用户名</label>
+    <input id="user" type="text" value="holo_p4" autocomplete="username">
+    <label for="pass">密码</label>
+    <input id="pass" type="password" autocomplete="current-password">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--muted);margin-top:12px">
+      <input id="remember" type="checkbox"> 记住密码（仅本机浏览器）
+    </label>
+    <div class="row" style="margin-top:14px">
+      <button id="connectBtn">连接看护</button>
+      <button id="logoutBtn" class="ghost hidden">断开并清除</button>
+    </div>
+    <div id="loginErr" class="hint" style="color:var(--bad)"></div>
+    <div class="hint">说明：30 分钟自动报平安（Bark 推送），雷达/红外检测到有人进入时立即抓拍并推送 Bark；隐私模式下不更新照片。</div>
+  </section>
+
+  <section id="dashboard" class="hidden">
+    <div class="bar">
+      <div class="meta" id="meta">等待数据…</div>
+      <div class="row">
+        <button id="refreshBtn" class="ghost">重新订阅</button>
+        <button id="disconnectBtn" class="ghost">断开</button>
+      </div>
+    </div>
+    <div id="privacyBox" class="privacy">隐私模式开启：大肥鱼已暂停拍照，画面不会上传。</div>
+    <div class="grid">
+      <div class="tile"><div class="k">温度</div><div class="v" id="vTemp">—</div></div>
+      <div class="tile"><div class="k">湿度</div><div class="v" id="vHum">—</div></div>
+      <div class="tile"><div class="k">光照</div><div class="v" id="vLux">—</div></div>
+      <div class="tile"><div class="k">毫米波雷达</div><div class="v small" id="vPresence">—</div></div>
+      <div class="tile"><div class="k">红外感应</div><div class="v small" id="vPir">—</div></div>
+      <div class="tile"><div class="k">设备状态</div><div class="v small" id="vState">—</div></div>
+    </div>
+    <div class="two">
+      <div class="panel">
+        <h2>最新画面</h2>
+        <img id="snap" class="hidden" alt="最新抓拍">
+        <div id="snapEmpty" class="empty">还没有画面</div>
+      </div>
+      <div class="panel">
+        <h2>事件记录</h2>
+        <ul id="events"><li style="color:var(--muted)">暂无事件</li></ul>
+      </div>
+    </div>
+    <footer>大肥鱼守护中 · 数据经 EMQX Serverless 中转 · 页面由 GitHub Pages 提供</footer>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.0/dist/mqtt.min.js"></script>
+<script>
+(function(){
+  const $ = id => document.getElementById(id);
+  const TOPICS = { status:'holo/guard/status', event:'holo/guard/event', snapshot:'holo/guard/snapshot' };
+  const LS = { broker:'holo_broker', user:'holo_user', pass:'holo_pass', remember:'holo_remember' };
+  let client = null, snapUrl = null, lastEventKey = '';
+  const events = [];
+
+  // restore settings
+  try {
+    if (localStorage.getItem(LS.broker)) $('broker').value = localStorage.getItem(LS.broker);
+    if (localStorage.getItem(LS.user)) $('user').value = localStorage.getItem(LS.user);
+    if (localStorage.getItem(LS.remember) === '1') {
+      $('remember').checked = true;
+      $('pass').value = localStorage.getItem(LS.pass) || '';
+    }
+    if ($('pass').value) setTimeout(connect, 100);
+  } catch(e) {}
+
+  function setChip(text, cls){ const el = $('conn'); el.textContent = text; el.className = 'chip' + (cls ? ' ' + cls : ''); }
+  function fmtTime(ts){ if(!ts) return '刚刚'; const d = new Date(ts * 1000); return d.toLocaleTimeString('zh-CN', {hour12:false}); }
+  function num(v, suffix){ return (v === null || v === undefined || Number.isNaN(Number(v))) ? '—' : (v + suffix); }
+
+  function connect(){
+    const broker = $('broker').value.trim();
+    const username = $('user').value.trim();
+    const password = $('pass').value;
+    if (!broker || !username || !password) { $('loginErr').textContent = '请填写 MQTT 地址、用户名和密码'; return; }
+    $('loginErr').textContent = '';
+    $('connectBtn').disabled = true;
+    setChip('连接中…', '');
+    if (client) { try{ client.end(true); }catch(e){} client = null; }
+    try {
+      localStorage.setItem(LS.broker, broker);
+      localStorage.setItem(LS.user, username);
+      if ($('remember').checked) {
+        localStorage.setItem(LS.remember, '1'); localStorage.setItem(LS.pass, password);
+      } else { localStorage.removeItem(LS.remember); localStorage.removeItem(LS.pass); }
+    } catch(e) {}
+
+    client = mqtt.connect(broker, {
+      username, password,
+      clientId: 'holo_web_' + Math.random().toString(16).slice(2, 10),
+      reconnectPeriod: 4000, connectTimeout: 8000, clean: true
+    });
+
+    client.on('connect', () => {
+      setChip('已连接', 'on');
+      $('loginCard').classList.add('hidden');
+      $('dashboard').classList.remove('hidden');
+      $('logoutBtn').classList.remove('hidden');
+      $('connectBtn').disabled = false;
+      client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot], {qos: 1}, err => {
+        if (err) $('meta').textContent = '订阅失败：' + err.message;
+        else $('meta').textContent = '已订阅，等待大肥鱼上报…';
+      });
+    });
+    client.on('reconnect', () => setChip('重连中…', ''));
+    client.on('close', () => { if (client) setChip('连接断开', 'err'); });
+    client.on('error', err => {
+      setChip('连接失败', 'err');
+      $('loginErr').textContent = '连接失败：' + (err && err.message ? err.message : err);
+      $('connectBtn').disabled = false;
+    });
+    client.on('message', onMessage);
+  }
+
+  function onMessage(topic, payload){
+    if (topic === TOPICS.snapshot) {
+      if (!payload || payload.length < 50) return;
+      const blob = new Blob([payload], {type:'image/jpeg'});
+      const url = URL.createObjectURL(blob);
+      const img = $('snap');
+      img.onload = () => { if (snapUrl) URL.revokeObjectURL(snapUrl); snapUrl = url; };
+      img.src = url;
+      img.classList.remove('hidden');
+      $('snapEmpty').classList.add('hidden');
+      return;
+    }
+    let data;
+    try { data = JSON.parse(new TextDecoder().decode(payload)); } catch(e) { return; }
+    if (topic === TOPICS.status) renderStatus(data);
+    if (topic === TOPICS.event) {
+      renderStatus(data);
+      addEvent(data);
+    }
+  }
+
+  function renderStatus(d){
+    const online = !!d.sensors_online;
+    $('vTemp').textContent = online ? num(d.temp, ' ℃') : '—';
+    $('vHum').textContent = online ? num(d.hum, ' %') : '—';
+    $('vLux').textContent = online ? num(d.lux, ' lx') : '—';
+    $('vPresence').textContent = !online ? '传感器离线' : (d.presence ? '有人' : '无人');
+    $('vPresence').className = 'v small ' + (!online ? '' : (d.presence ? 'warn' : 'ok'));
+    $('vPir').textContent = !online ? '传感器离线' : (d.pir ? '触发' : '正常');
+    $('vPir').className = 'v small ' + (!online ? '' : (d.pir ? 'warn' : 'ok'));
+    $('vState').textContent = d.privacy ? '隐私模式' : (online ? '守护中' : '仅设备在线');
+    $('vState').className = 'v small ' + (d.privacy ? 'warn' : 'ok');
+    $('privacyBox').style.display = d.privacy ? 'block' : 'none';
+    if (d.privacy) $('snap').classList.add('hidden');
+    const node = online ? '传感器 ' + (d.node || '在线') : '传感器离线';
+    $('meta').textContent = '设备 ' + (d.device || '—') + ' · ' + node + ' · 模式 ' + (d.mode || '—') + ' · 更新 ' + fmtTime(d.ts);
+  }
+
+  function addEvent(d){
+    const type = d.event_type === 'presence' ? '发现有人进入' : (d.event_type || '事件');
+    const key = (d.ts || '') + '|' + type;
+    if (key === lastEventKey) return;
+    lastEventKey = key;
+    const detail = '雷达=' + (d.presence ? '有人' : '无人') + '，红外=' + (d.pir ? '触发' : '未触发');
+    events.unshift({t: d.ts ? fmtTime(d.ts) : new Date().toLocaleTimeString('zh-CN',{hour12:false}), type, detail});
+    if (events.length > 30) events.pop();
+    const ul = $('events'); ul.innerHTML = '';
+    for (const e of events) {
+      const li = document.createElement('li');
+      li.innerHTML = '<span class="t">' + e.t + '</span><b class="bad">' + e.type + '</b><br><span class="meta">' + e.detail + '</span>';
+      ul.appendChild(li);
+    }
+  }
+
+  $('connectBtn').addEventListener('click', connect);
+  $('pass').addEventListener('keydown', e => { if (e.key === 'Enter') connect(); });
+  $('remember').addEventListener('change', () => {
+    if (!$('remember').checked) { try{ localStorage.removeItem(LS.remember); localStorage.removeItem(LS.pass); }catch(e){} }
+  });
+  function logout(){
+    if (client) { try{ client.end(true); }catch(e){} client = null; }
+    try { localStorage.removeItem(LS.pass); localStorage.removeItem(LS.remember); } catch(e) {}
+    $('pass').value = '';
+    $('dashboard').classList.add('hidden');
+    $('logoutBtn').classList.add('hidden');
+    $('loginCard').classList.remove('hidden');
+    setChip('未连接', '');
+  }
+  $('logoutBtn').addEventListener('click', logout);
+  $('disconnectBtn').addEventListener('click', logout);
+  $('refreshBtn').addEventListener('click', () => {
+    if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
+    client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot], {qos: 1});
+    $('meta').textContent = '已重新订阅…';
+  });
+})();
+</script>
+</body>
+</html>
