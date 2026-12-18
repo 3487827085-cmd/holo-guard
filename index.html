@@ -76,7 +76,7 @@
       <button id="logoutBtn" class="ghost hidden">断开并清除</button>
     </div>
     <div id="loginErr" class="hint" style="color:var(--bad)"></div>
-    <div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；看家时设备屏幕会黑屏息屏，其余模式不上报。进入后点“实时查看 15 秒”可主动看实时画面，隐私模式下不更新照片。</div>
+<div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；看家时设备屏幕会黑屏息屏且不响应语音，其余模式不上报。进入后点“实时查看 30 秒”可主动看实时画面，隐私模式下不更新照片。</div>
   </section>
 
   <section id="dashboard" class="hidden">
@@ -102,7 +102,7 @@
       <div class="panel">
         <div class="panel-head">
           <h2>最新画面</h2>
-          <button id="liveBtn" class="ghost mini" disabled>实时查看 15 秒</button>
+<button id="liveBtn" class="ghost mini" disabled>实时查看 30 秒</button>
         </div>
         <div id="liveHint" class="hint" style="margin:0 0 8px"></div>
         <img id="snap" class="hidden" alt="最新抓拍">
@@ -151,7 +151,7 @@
     const b = $('liveBtn');
     if (!b) return;
     b.disabled = !connected || liveActive;
-    b.textContent = liveActive ? '实时画面中…' : '实时查看 15 秒';
+    b.textContent = liveActive ? '实时画面中…' : '实时查看 30 秒';
   }
 
   function connect(){
@@ -283,10 +283,10 @@
     if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
     if (liveActive) return;
     liveActive = true;
-    liveUntil = Date.now() + 15000;
+    liveUntil = Date.now() + 30000;
     updateLiveUi();
     $('liveHint').textContent = '正在请求实时画面…';
-    client.publish(TOPICS.cmd, JSON.stringify({live:15}), {qos: 1, retain: false}, err => {
+    client.publish(TOPICS.cmd, JSON.stringify({live:30}), {qos: 1, retain: false}, err => {
       if (err) { $('liveHint').textContent = '实时画面请求失败：' + err.message; liveActive = false; updateLiveUi(); }
     });
     clearInterval(liveCountdownTimer);
