@@ -36,6 +36,9 @@
   @media(max-width:800px){.two{grid-template-columns:1fr}}
   .panel{background:rgba(16,35,56,.86);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:16px}
   .panel h2{margin:0 0 10px;font-size:16px}
+  .panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+  .panel-head h2{margin:0}
+  button.mini{padding:7px 12px;font-size:13px}
   #snap{width:100%;border-radius:12px;display:block;background:#081826;min-height:160px;object-fit:contain}
   #snap.hidden{display:none}
   .empty{color:var(--muted);font-size:13px;padding:30px 10px;text-align:center;border:1px dashed var(--line);border-radius:12px}
@@ -73,7 +76,7 @@
       <button id="logoutBtn" class="ghost hidden">断开并清除</button>
     </div>
     <div id="loginErr" class="hint" style="color:var(--bad)"></div>
-    <div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；其余模式不上报。隐私模式下不更新照片。</div>
+    <div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；看家时设备屏幕会黑屏息屏，其余模式不上报。进入后点“实时查看 15 秒”可主动看实时画面，隐私模式下不更新照片。</div>
   </section>
 
   <section id="dashboard" class="hidden">
@@ -97,7 +100,11 @@
     </div>
     <div class="two">
       <div class="panel">
-        <h2>最新画面</h2>
+        <div class="panel-head">
+          <h2>最新画面</h2>
+          <button id="liveBtn" class="ghost mini" disabled>实时查看 15 秒</button>
+        </div>
+        <div id="liveHint" class="hint" style="margin:0 0 8px"></div>
         <img id="snap" class="hidden" alt="最新抓拍">
         <div id="snapEmpty" class="empty">还没有画面</div>
       </div>
@@ -114,9 +121,10 @@
 <script>
 (function(){
   const $ = id => document.getElementById(id);
-  const TOPICS = { status:'holo/guard/status', event:'holo/guard/event', snapshot:'holo/guard/snapshot', cmd:'holo/guard/cmd' };
+  const TOPICS = { status:'holo/guard/status', event:'holo/guard/event', snapshot:'holo/guard/snapshot', live:'holo/guard/live', cmd:'holo/guard/cmd' };
   const LS = { broker:'holo_broker', user:'holo_user', pass:'holo_pass', remember:'holo_remember' };
   let client = null, snapUrl = null, lastEventKey = '', guardOn = false, connected = false;
+  let liveActive = false, liveUntil = 0, liveCountdownTimer = null;
   const events = [];
 
   // restore settings
@@ -137,6 +145,13 @@
     const g = $('vGuard'), b = $('guardBtn');
     if (g) { g.textContent = guardOn ? '已开启' : '未开启'; g.className = 'v small ' + (guardOn ? 'ok' : ''); }
     if (b) { b.textContent = guardOn ? '停止看家' : '开启看家'; b.className = guardOn ? 'ghost' : ''; b.disabled = !connected; }
+    updateLiveUi();
+  }
+  function updateLiveUi(){
+    const b = $('liveBtn');
+    if (!b) return;
+    b.disabled = !connected || liveActive;
+    b.textContent = liveActive ? '实时画面中…' : '实时查看 15 秒';
   }
 
   function connect(){
@@ -171,7 +186,7 @@
       $('connectBtn').disabled = false;
       connected = true;
       updateGuardUi();
-      client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot], {qos: 1}, err => {
+      client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot, TOPICS.live], {qos: 1}, err => {
         if (err) $('meta').textContent = '订阅失败：' + err.message;
         else $('meta').textContent = '已订阅，等待大肥鱼上报…';
       });
@@ -187,7 +202,7 @@
   }
 
   function onMessage(topic, payload){
-    if (topic === TOPICS.snapshot) {
+    if (topic === TOPICS.snapshot || topic === TOPICS.live) {
       if (!payload || payload.length < 50) return;
       const blob = new Blob([payload], {type:'image/jpeg'});
       const url = URL.createObjectURL(blob);
@@ -196,6 +211,7 @@
       img.src = url;
       img.classList.remove('hidden');
       $('snapEmpty').classList.add('hidden');
+      if (topic === TOPICS.live) $('liveHint').textContent = '实时画面更新中…';
       return;
     }
     let data;
@@ -260,8 +276,32 @@
   $('disconnectBtn').addEventListener('click', logout);
   $('refreshBtn').addEventListener('click', () => {
     if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
-    client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot], {qos: 1});
+    client.subscribe([TOPICS.status, TOPICS.event, TOPICS.snapshot, TOPICS.live], {qos: 1});
     $('meta').textContent = '已重新订阅…';
+  });
+  $('liveBtn').addEventListener('click', () => {
+    if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
+    if (liveActive) return;
+    liveActive = true;
+    liveUntil = Date.now() + 15000;
+    updateLiveUi();
+    $('liveHint').textContent = '正在请求实时画面…';
+    client.publish(TOPICS.cmd, JSON.stringify({live:15}), {qos: 1, retain: false}, err => {
+      if (err) { $('liveHint').textContent = '实时画面请求失败：' + err.message; liveActive = false; updateLiveUi(); }
+    });
+    clearInterval(liveCountdownTimer);
+    liveCountdownTimer = setInterval(() => {
+      const left = Math.ceil((liveUntil - Date.now()) / 1000);
+      if (left <= 0) {
+        clearInterval(liveCountdownTimer); liveCountdownTimer = null;
+        liveActive = false; updateLiveUi();
+        $('liveHint').textContent = '实时画面已结束（再次点击可续看）';
+      } else if (!$('snapEmpty').classList.contains('hidden') && $('liveHint').textContent !== '正在请求实时画面…') {
+        $('liveHint').textContent = '等待实时画面… 还剩 ' + left + ' 秒';
+      } else {
+        $('liveHint').textContent = '实时画面传输中… 还剩 ' + left + ' 秒';
+      }
+    }, 250);
   });
   $('guardBtn').addEventListener('click', () => {
     if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
