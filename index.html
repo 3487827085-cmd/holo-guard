@@ -76,7 +76,7 @@
       <button id="logoutBtn" class="ghost hidden">断开并清除</button>
     </div>
     <div id="loginErr" class="hint" style="color:var(--bad)"></div>
-<div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；看家时设备屏幕会黑屏息屏且不响应语音，其余模式不上报。进入后点“实时查看 30 秒”可主动看实时画面，隐私模式下不更新照片。</div>
+<div class="hint">说明：只有开启“看家模式”后，才会每 1 小时报平安（Bark 推送）、雷达/红外检测到有人进入时立即抓拍并推送 Bark；看家时设备屏幕会黑屏息屏且不响应语音，其余模式不上报。进入后点“实时查看 30 秒”可主动看实时画面，隐私模式下不更新照片；下方“看家日报”汇总温湿度/光照范围和异常次数，看家期间可按“远程警示 8 秒”让灯环红蓝闪并播放提示音。</div>
   </section>
 
   <section id="dashboard" class="hidden">
@@ -113,6 +113,14 @@
         <ul id="events"><li style="color:var(--muted)">暂无事件</li></ul>
       </div>
     </div>
+    <div class="panel" style="margin-top:16px">
+      <div class="panel-head">
+        <h2>看家日报</h2>
+        <button id="warnBtn" class="ghost mini" disabled>远程警示 8 秒</button>
+      </div>
+      <div id="reportSummary" class="meta">还没有看家记录</div>
+      <div id="reportDetail" class="hint" style="margin:6px 0 0"></div>
+    </div>
     <footer>大肥鱼守护中 · 数据经 EMQX Serverless 中转 · 页面由 GitHub Pages 提供</footer>
   </section>
 </main>
@@ -123,7 +131,7 @@
   const $ = id => document.getElementById(id);
   const TOPICS = { status:'holo/guard/status', event:'holo/guard/event', snapshot:'holo/guard/snapshot', live:'holo/guard/live', cmd:'holo/guard/cmd' };
   const LS = { broker:'holo_broker', user:'holo_user', pass:'holo_pass', remember:'holo_remember' };
-  let client = null, snapUrl = null, lastEventKey = '', guardOn = false, connected = false;
+  let client = null, snapUrl = null, lastEventKey = '', guardOn = false, connected = false, privacyOn = false;
   let liveActive = false, liveUntil = 0, liveCountdownTimer = null;
   const events = [];
 
@@ -145,12 +153,18 @@
     const g = $('vGuard'), b = $('guardBtn');
     if (g) { g.textContent = guardOn ? '已开启' : '未开启'; g.className = 'v small ' + (guardOn ? 'ok' : ''); }
     if (b) { b.textContent = guardOn ? '停止看家' : '开启看家'; b.className = guardOn ? 'ghost' : ''; b.disabled = !connected; }
+    const w = $('warnBtn');
+    if (w) { w.disabled = !connected || !guardOn || privacyOn; }
     updateLiveUi();
   }
   function updateLiveUi(){
     const b = $('liveBtn');
     if (!b) return;
-    b.disabled = !connected || liveActive;
+    if (!guardOn && liveActive) {
+      liveActive = false;
+      if (liveCountdownTimer) { clearInterval(liveCountdownTimer); liveCountdownTimer = null; }
+    }
+    b.disabled = !connected || !guardOn || privacyOn || liveActive;
     b.textContent = liveActive ? '实时画面中…' : '实时查看 30 秒';
   }
 
@@ -226,6 +240,7 @@
   function renderStatus(d){
     const online = !!d.sensors_online;
     guardOn = !!d.guard;
+    privacyOn = !!d.privacy;
     updateGuardUi();
     $('vTemp').textContent = online ? num(d.temp, ' ℃') : '—';
     $('vHum').textContent = online ? num(d.hum, ' %') : '—';
@@ -238,12 +253,34 @@
     $('vState').className = 'v small ' + (d.privacy ? 'warn' : (guardOn ? 'ok' : ''));
     $('privacyBox').style.display = d.privacy ? 'block' : 'none';
     if (d.privacy) $('snap').classList.add('hidden');
+    renderReport(d);
     const node = online ? '传感器 ' + (d.node || '在线') : '传感器离线';
     $('meta').textContent = '设备 ' + (d.device || '—') + ' · ' + node + ' · 模式 ' + (d.mode || '—') + ' · 看家 ' + (guardOn ? '开启' : '关闭') + ' · 更新 ' + fmtTime(d.ts);
   }
 
+  function renderReport(d){
+    const r = d && d.report;
+    const sum = $('reportSummary'), det = $('reportDetail');
+    if (!sum || !det) return;
+    if (!r || !r.has_report) {
+      sum.textContent = '还没有看家记录（开启一次看家模式后就会生成）';
+      det.textContent = '';
+      return;
+    }
+    const mins = Math.max(0, Math.round((r.duration_s || 0) / 60));
+    const parts = [];
+    if (r.has_temp) parts.push('温度 ' + num(r.temp_min, '') + '~' + num(r.temp_max, '℃'));
+    if (r.has_hum) parts.push('湿度 ' + num(r.hum_min, '') + '~' + num(r.hum_max, '%'));
+    if (r.has_lux) parts.push('光照 ' + num(r.lux_min, '') + '~' + num(r.lux_max, 'lx'));
+    sum.textContent = (r.in_progress ? '本轮看家中（已 ' : '最近一次看家（共 ') + mins + ' 分钟）：' +
+      (parts.length ? parts.join(' · ') : '暂无传感器数据');
+    det.textContent = '异常事件 ' + (r.event_count || 0) + ' 次（雷达 ' + (r.presence_events || 0) +
+      ' / 红外 ' + (r.pir_events || 0) + '） · 抓拍/报平安照片 ' + (r.snapshot_count || 0) + ' 张 · 环境采样 ' +
+      (r.sample_count || 0) + ' 次' + (r.in_progress ? ' · 结束后可在首页查看汇总' : '');
+  }
+
   function addEvent(d){
-    const type = d.event_type === 'presence' ? '发现有人进入' : (d.event_type || '事件');
+    const type = d.event_type === 'presence' ? '发现有人进入' : (typeof d.event_type === 'string' && d.event_type ? d.event_type : '事件');
     const key = (d.ts || '') + '|' + type;
     if (key === lastEventKey) return;
     lastEventKey = key;
@@ -253,7 +290,20 @@
     const ul = $('events'); ul.innerHTML = '';
     for (const e of events) {
       const li = document.createElement('li');
-      li.innerHTML = '<span class="t">' + e.t + '</span><b class="bad">' + e.type + '</b><br><span class="meta">' + e.detail + '</span>';
+      const spanT = document.createElement('span');
+      spanT.className = 't';
+      spanT.textContent = e.t;
+      const b = document.createElement('b');
+      b.className = 'bad';
+      b.textContent = e.type;
+      const br = document.createElement('br');
+      const spanMeta = document.createElement('span');
+      spanMeta.className = 'meta';
+      spanMeta.textContent = e.detail;
+      li.appendChild(spanT);
+      li.appendChild(b);
+      li.appendChild(br);
+      li.appendChild(spanMeta);
       ul.appendChild(li);
     }
   }
@@ -281,6 +331,7 @@
   });
   $('liveBtn').addEventListener('click', () => {
     if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
+    if (!guardOn) { $('liveHint').textContent = '请先开启看家模式'; return; }
     if (liveActive) return;
     liveActive = true;
     liveUntil = Date.now() + 30000;
@@ -310,6 +361,18 @@
     client.publish(TOPICS.cmd, JSON.stringify({enabled: target}), {qos: 1, retain: false}, err => {
       if (err) { $('meta').textContent = '发送失败：' + err.message; updateGuardUi(); }
       else { $('meta').textContent = target ? '已发送：开启看家模式…' : '已发送：停止看家模式…'; }
+    });
+  });
+  $('warnBtn').addEventListener('click', () => {
+    if (!client || !client.connected) { $('meta').textContent = '尚未连接'; return; }
+    if (!guardOn) { $('meta').textContent = '请先开启看家模式'; return; }
+    if (privacyOn) { $('meta').textContent = '隐私模式下不能远程警示'; return; }
+    const b = $('warnBtn');
+    b.disabled = true;
+    client.publish(TOPICS.cmd, JSON.stringify({warn: 1}), {qos: 1, retain: false}, err => {
+      if (err) { $('meta').textContent = '远程警示发送失败：' + err.message; }
+      else { $('meta').textContent = '已发送：远程警示 8 秒（灯环红蓝闪 + 提示音）'; }
+      setTimeout(updateGuardUi, 1500);
     });
   });
   updateGuardUi();
